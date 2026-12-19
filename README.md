@@ -42,6 +42,24 @@ else {
 }
 ```
 
+## Session ID regeneration
+
+Call `$session->regenerate()` after authentication or a privilege change. You can
+also call `$session->getStore("auth")->regenerate()`; any store rotates the whole
+session. The old ID is invalidated and all data, including sibling and nested
+stores, is preserved. Subsequent writes use the new ID, including writes through
+stores restored from a previous request.
+
+Both `Session` and `SessionStore` implement `RegeneratableSessionContainer`, an
+optional capability interface extending `SessionContainer`. Libraries can detect
+this interface and regenerate automatically. The existing `SessionContainer` and
+`SessionStoreInterface` contracts are unchanged, so array-backed and third-party
+containers are not required to support regeneration.
+
+Regeneration requires an active PHP session before output and throws
+`SessionRegenerationException` on failure. Application code should stop the
+privilege change if rotation fails. Routine requests do not regenerate automatically.
+
 ## Redis session storage
 
 This package now includes `GT\Session\RedisHandler` for shared session storage.

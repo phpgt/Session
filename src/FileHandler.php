@@ -68,6 +68,7 @@ class FileHandler extends Handler {
 
 	/** @link http://php.net/manual/en/sessionhandlerinterface.destroy.php */
 	public function destroy(string $id = ""):bool {
+		unset($this->cache[$id]);
 		$filePath = $this->getFilePath($id);
 
 		if(file_exists($filePath)) {

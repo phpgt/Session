@@ -1,16 +1,15 @@
 <?php
 namespace GT\Session;
 
-use ArrayAccess;
-use ArrayObject;
-use Exception;
 use GT\TypeSafeGetter\NullableTypeSafeGetter;
 use GT\TypeSafeGetter\TypeSafeGetter;
 use SessionHandlerInterface;
 use Throwable;
-use Traversable;
+use function headers_sent;
+use function session_regenerate_id;
+use function session_status;
 
-class Session implements SessionContainer, TypeSafeGetter {
+class Session implements RegeneratableSessionContainer, TypeSafeGetter {
 	use NullableTypeSafeGetter;
 
 	const DEFAULT_SESSION_NAME = "PHPSESSID";
@@ -61,6 +60,25 @@ class Session implements SessionContainer, TypeSafeGetter {
 		$this->store = $this->readSessionData();
 		if(is_null($this->store)) {
 			$this->store = new SessionStore(__NAMESPACE__, $this);
+		}
+		$this->store->attachSession($this);
+	}
+
+	public function regenerate():void {
+		if(session_status() !== PHP_SESSION_ACTIVE || headers_sent()) {
+			throw new SessionRegenerationException("An active session before output is required.");
+		}
+		$oldId = $this->id;
+		if(!session_regenerate_id(true)) {
+			throw new SessionRegenerationException("Could not regenerate the session ID.");
+		}
+		$this->id = \session_id();
+		// The supplied storage handler may differ from PHP's native handler.
+		if(!$this->sessionHandler->destroy($oldId)) {
+			throw new SessionRegenerationException("Could not invalidate the old session.");
+		}
+		if(!$this->write()) {
+			throw new SessionRegenerationException("Could not persist the regenerated session.");
 		}
 	}
 
