@@ -2,6 +2,7 @@
 namespace GT\Session;
 
 use DirectoryIterator;
+use InvalidArgumentException;
 
 class FileHandler extends Handler {
 	const EMPTY_PHP_ARRAY = "a:0:{}";
@@ -42,11 +43,11 @@ class FileHandler extends Handler {
 
 	/** @link http://php.net/manual/en/sessionhandlerinterface.read.php */
 	public function read(string $sessionId):string {
+		$filePath = $this->getFilePath($sessionId);
+
 		if(isset($this->cache[$sessionId])) {
 			return $this->cache[$sessionId];
 		}
-
-		$filePath = $this->getFilePath($sessionId);
 
 		if(!file_exists($filePath)) {
 			return "";
@@ -58,18 +59,20 @@ class FileHandler extends Handler {
 
 	/** @link http://php.net/manual/en/sessionhandlerinterface.write.php */
 	public function write(string $sessionId, string $sessionData):bool {
+		$filePath = $this->getFilePath($sessionId);
+
 		if($sessionData === self::EMPTY_PHP_ARRAY) {
 			return true;
 		}
-		$filePath = $this->getFilePath($sessionId);
+
 		$bytesWritten = file_put_contents($filePath, $sessionData);
 		return $bytesWritten !== false;
 	}
 
 	/** @link http://php.net/manual/en/sessionhandlerinterface.destroy.php */
 	public function destroy(string $id = ""):bool {
-		unset($this->cache[$id]);
 		$filePath = $this->getFilePath($id);
+		unset($this->cache[$id]);
 
 		if(file_exists($filePath)) {
 			return unlink($filePath);
@@ -102,6 +105,11 @@ class FileHandler extends Handler {
 	}
 
 	protected function getFilePath(string $id):string {
+		// Match PHP's file session ID alphabet; never interpret an ID as a path.
+		if(preg_match('/\A[a-zA-Z0-9,-]+\z/', $id) !== 1) {
+			throw new InvalidArgumentException("Invalid session ID.");
+		}
+
 		return implode(DIRECTORY_SEPARATOR, [
 			$this->path,
 			$id,

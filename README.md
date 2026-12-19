@@ -60,6 +60,13 @@ Regeneration requires an active PHP session before output and throws
 `SessionRegenerationException` on failure. Application code should stop the
 privilege change if rotation fails. Routine requests do not regenerate automatically.
 
+## File session storage
+
+`FileHandler` accepts non-empty session IDs containing only letters, digits,
+commas and hyphens, matching [PHP's file session ID character set](https://www.php.net/manual/en/function.session-id.php).
+Invalid IDs throw `InvalidArgumentException` before reading, writing or deleting
+session files. IDs are rejected rather than sanitised into another session's ID.
+
 ## Redis session storage
 
 This package now includes `GT\Session\RedisHandler` for shared session storage.
