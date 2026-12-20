@@ -3,9 +3,10 @@ namespace GT\Session;
 
 use Redis;
 use RuntimeException;
+use SessionUpdateTimestampHandlerInterface;
 use Throwable;
 
-class RedisHandler extends Handler {
+class RedisHandler extends Handler implements SessionUpdateTimestampHandlerInterface {
 	private const EMPTY_PHP_ARRAY = "a:0:{}";
 	private const DEFAULT_PORT = 6379;
 	private const DEFAULT_PREFIX_SEPARATOR = ":";
@@ -122,6 +123,29 @@ class RedisHandler extends Handler {
 		return $this->retryOnce(
 			fn() => $this->requireClient()->del($this->getKey($id))
 		) >= 0;
+	}
+
+	public function validateId(string $id):bool {
+		return $this->isValidId($id) && $this->retryOnce(
+			fn() => $this->requireClient()->exists($this->getKey($id))
+		) > 0;
+	}
+
+	/**
+	 * Refresh expiry without replacing the stored session with PHP's native payload.
+	 * @SuppressWarnings("PHPMD.UnusedFormalParameter")
+	 */
+	// phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundInExtendedClassAfterLastUsed
+	public function updateTimestamp(string $id, string $data):bool {
+		if(!$this->isValidId($id)) {
+			return false;
+		}
+		if($this->ttl === 0) {
+			return $this->validateId($id);
+		}
+		return $this->retryOnce(
+			fn() => $this->requireClient()->expire($this->getKey($id), $this->ttl)
+		) === true;
 	}
 
 	// phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter.FoundInExtendedClass

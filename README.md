@@ -42,6 +42,20 @@ else {
 }
 ```
 
+## Strict session IDs
+
+`FileHandler` and `RedisHandler` implement PHP's
+`SessionUpdateTimestampHandlerInterface`. With the default `use_strict_mode=true`,
+unknown or malformed client-supplied IDs are rejected and PHP issues a fresh ID.
+`Session` uses the accepted ID for every storage read and write. Existing sessions
+continue to restore normally; login regeneration still rotates their ID.
+
+PHP's lazy-write timestamp callback refreshes file modification times or Redis
+TTLs without replacing the stored PHP.GT session with PHP's native empty session.
+Missing sessions are not created by timestamp refreshes. Custom handlers extending
+`Handler` are unaffected; implement the optional PHP interface to support strict
+ID checks and lazy-write timestamp refreshes.
+
 ## Session ID regeneration
 
 Call `$session->regenerate()` after authentication or a privilege change. You can

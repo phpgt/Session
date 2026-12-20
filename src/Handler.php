@@ -22,4 +22,8 @@ abstract class Handler implements SessionHandlerInterface {
 
 	/** @link http://php.net/manual/en/sessionhandlerinterface.write.php */
 	abstract public function write(string $sessionId, string $sessionData):bool;
+
+	protected function isValidId(string $id):bool {
+		return preg_match('/\A[a-zA-Z0-9,-]+\z/', $id) === 1;
+	}
 }

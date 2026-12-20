@@ -3,8 +3,9 @@ namespace GT\Session;
 
 use DirectoryIterator;
 use InvalidArgumentException;
+use SessionUpdateTimestampHandlerInterface;
 
-class FileHandler extends Handler {
+class FileHandler extends Handler implements SessionUpdateTimestampHandlerInterface {
 	const EMPTY_PHP_ARRAY = "a:0:{}";
 	protected string $path;
 	/** @var array<string, mixed> $cache */
@@ -81,6 +82,22 @@ class FileHandler extends Handler {
 		return true;
 	}
 
+	public function validateId(string $id):bool {
+		return $this->isValidId($id) && is_file($this->getFilePath($id));
+	}
+
+	/**
+	 * Refresh expiry without replacing the stored session with PHP's native payload.
+	 * @SuppressWarnings("PHPMD.UnusedFormalParameter")
+	 */
+	// phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundInExtendedClassAfterLastUsed
+	public function updateTimestamp(string $id, string $data):bool {
+		if(!$this->validateId($id)) {
+			return false;
+		}
+		return touch($this->getFilePath($id));
+	}
+
 	/** @link http://php.net/manual/en/sessionhandlerinterface.gc.php */
 	public function gc(int $maxLifeTime):int|false {
 		$now = time();
@@ -106,7 +123,7 @@ class FileHandler extends Handler {
 
 	protected function getFilePath(string $id):string {
 		// Match PHP's file session ID alphabet; never interpret an ID as a path.
-		if(preg_match('/\A[a-zA-Z0-9,-]+\z/', $id) !== 1) {
+		if(!$this->isValidId($id)) {
 			throw new InvalidArgumentException("Invalid session ID.");
 		}
 

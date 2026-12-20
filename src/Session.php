@@ -48,13 +48,17 @@ class Session implements RegeneratableSessionContainer, TypeSafeGetter {
 			$id = $this->getId();
 		}
 
-		$this->id = $id;
+		if(session_status() !== PHP_SESSION_ACTIVE) {
+			session_id($id);
+		}
 
 		$sessionPath = $this->normaliseSavePath(
 			$config["save_path"] ?? self::DEFAULT_SESSION_PATH
 		);
 		$sessionName = $config["name"] ?? self::DEFAULT_SESSION_NAME;
 		$this->attemptStart($sessionPath, $sessionName, $config);
+		// Strict mode may reject the cookie/constructor ID and issue a replacement.
+		$this->id = $this->getId();
 
 		$this->sessionHandler->open($sessionPath, $sessionName);
 		$this->store = $this->readSessionData();
@@ -261,9 +265,7 @@ class Session implements RegeneratableSessionContainer, TypeSafeGetter {
 			$success = false;
 
 			try {
-				if(session_status() !== PHP_SESSION_ACTIVE) {
-					$success = session_start($sessionOptions);
-				}
+				$success = session_status() === PHP_SESSION_ACTIVE || session_start($sessionOptions);
 			}
 			// PHPCS:ignore
 			catch(Throwable) {}

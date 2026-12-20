@@ -116,6 +116,41 @@ class FileHandlerTest extends TestCase {
 		self::assertSame("", $sut->read($id));
 	}
 
+	#[DataProvider("invalidIds")]
+	public function testValidateIdRejectsMalformedIds(string $id):void {
+		$handler = new FileHandler();
+		$handler->open($this->directory, "sessions");
+		self::assertFalse($handler->validateId($id));
+		self::assertFalse($handler->updateTimestamp($id, FileHandler::EMPTY_PHP_ARRAY));
+		$this->assertStorageUnchanged();
+	}
+
+	public function testValidationChecksLiveStorageRatherThanCachedReads():void {
+		$handler = new FileHandler();
+		$handler->open($this->directory, "sessions");
+		self::assertFalse($handler->validateId("known-id"));
+		$handler->write("known-id", "stored session");
+		self::assertTrue($handler->validateId("known-id"));
+		self::assertSame("stored session", $handler->read("known-id"));
+		unlink($this->directory . "/sessions/known-id");
+		self::assertFalse($handler->validateId("known-id"));
+		self::assertFalse($handler->updateTimestamp("known-id", FileHandler::EMPTY_PHP_ARRAY));
+		$this->assertStorageUnchanged();
+	}
+
+	public function testTimestampRefreshPreservesStoredSession():void {
+		$handler = new FileHandler();
+		$handler->open($this->directory, "sessions");
+		$handler->write("known-id", "stored session");
+		$path = $this->directory . "/sessions/known-id";
+		$oldTime = time() - 120;
+		touch($path, $oldTime);
+		self::assertTrue($handler->updateTimestamp("known-id", FileHandler::EMPTY_PHP_ARRAY));
+		clearstatcache(true, $path);
+		self::assertGreaterThan($oldTime, filemtime($path));
+		self::assertSame("stored session", file_get_contents($path));
+	}
+
 	public static function invalidIds():iterable {
 		$ids = [
 			"traversal" => "../outside",

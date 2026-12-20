@@ -131,6 +131,44 @@ class RedisHandlerTest extends TestCase {
 		self::assertSame("payload", $sut->read("abc123"));
 		self::assertSame(2, $client->connectCount);
 	}
+	public function testStrictIdValidationAndTimestampRefreshPreserveSessionData():void {
+		$client = new TestRedisClient();
+		$handler = new class($client) extends RedisHandler {
+			public function __construct(private readonly TestRedisClient $client) {}
+			protected function createClient():Redis { return $this->client; }
+		};
+		$handler->open("redis://cache.internal?ttl=1800", "GT");
+		self::assertFalse($handler->validateId("unknown"));
+		self::assertFalse($handler->updateTimestamp("unknown", "a:0:{}"));
+		self::assertSame([], $client->data);
+		$handler->write("known-id", "stored session");
+		self::assertTrue($handler->validateId("known-id"));
+		$client->data["GT:../outside"] = "must not validate";
+		self::assertFalse($handler->validateId("../outside"));
+		self::assertFalse($handler->updateTimestamp("../outside", "a:0:{}"));
+		self::assertFalse($handler->validateId(""));
+		self::assertTrue($handler->updateTimestamp("known-id", "a:0:{}"));
+		self::assertSame(["GT:known-id", 1800], $client->expireCalls[array_key_last($client->expireCalls)]);
+		self::assertSame("stored session", $handler->read("known-id"));
+		$handler->destroy("known-id");
+		self::assertFalse($handler->validateId("known-id"));
+		self::assertFalse($handler->updateTimestamp("known-id", "stored session"));
+		self::assertArrayNotHasKey("GT:known-id", $client->data);
+	}
+
+	public function testUnlimitedTimestampRefreshDoesNotAddExpiryOrRewriteData():void {
+		$client = new TestRedisClient();
+		$handler = new class($client) extends RedisHandler {
+			public function __construct(private readonly TestRedisClient $client) {}
+			protected function createClient():Redis { return $this->client; }
+		};
+		$handler->open("redis://cache.internal?ttl=0", "GT");
+		$handler->write("known-id", "stored session");
+		self::assertTrue($handler->updateTimestamp("known-id", "a:0:{}"));
+		self::assertSame([], $client->expireCalls);
+		self::assertSame("stored session", $handler->read("known-id"));
+	}
+
 }
 
 class TestRedisClient extends Redis {
@@ -146,6 +184,8 @@ class TestRedisClient extends Redis {
 	public array $selectCalls = [];
 	/** @var array<string,string> */
 	public array $data = [];
+	/** @var list<array{string, int}> */
+	public array $expireCalls = [];
 	public int $deleted = 0;
 	public int $connectCount = 0;
 	public bool $failNextSetEx = false;
@@ -212,6 +252,15 @@ class TestRedisClient extends Redis {
 		];
 		$this->data[$key] = (string)$value;
 		return true;
+	}
+
+	public function exists(mixed $key, mixed ...$otherKeys):int {
+		return isset($this->data[$key]) ? 1 : 0;
+	}
+
+	public function expire(string $key, int $timeout, ?string $mode = null):bool {
+		$this->expireCalls []= [$key, $timeout];
+		return isset($this->data[$key]);
 	}
 
 	public function del(array|string $key, string ...$otherKeys):Redis|int|false {
