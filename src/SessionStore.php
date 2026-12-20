@@ -2,15 +2,14 @@
 namespace GT\Session;
 
 use ArrayIterator;
-use Countable;
 use GT\TypeSafeGetter\NullableTypeSafeGetter;
-use GT\TypeSafeGetter\TypeSafeGetter;
 
 /**
  * @extends ArrayIterator<string, mixed>
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
-class SessionStore extends ArrayIterator implements SessionStoreInterface {
+class SessionStore extends ArrayIterator
+	implements SessionStoreInterface, RegeneratableSessionContainer {
 	use NullableTypeSafeGetter;
 
 	protected string $name;
@@ -65,6 +64,18 @@ class SessionStore extends ArrayIterator implements SessionStoreInterface {
 		}
 		if($this->containsStore($key)) {
 			$this->removeStore($key);
+		}
+	}
+
+	public function regenerate():void {
+		$this->session->regenerate();
+	}
+
+	/** @internal Reconnect restored stores to the current session and handler. */
+	public function attachSession(Session $session):void {
+		$this->session = $session;
+		foreach($this->stores as $store) {
+			$store->attachSession($session);
 		}
 	}
 

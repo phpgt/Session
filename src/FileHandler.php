@@ -2,8 +2,10 @@
 namespace GT\Session;
 
 use DirectoryIterator;
+use InvalidArgumentException;
+use SessionUpdateTimestampHandlerInterface;
 
-class FileHandler extends Handler {
+class FileHandler extends Handler implements SessionUpdateTimestampHandlerInterface {
 	const EMPTY_PHP_ARRAY = "a:0:{}";
 	protected string $path;
 	/** @var array<string, mixed> $cache */
@@ -42,11 +44,11 @@ class FileHandler extends Handler {
 
 	/** @link http://php.net/manual/en/sessionhandlerinterface.read.php */
 	public function read(string $sessionId):string {
+		$filePath = $this->getFilePath($sessionId);
+
 		if(isset($this->cache[$sessionId])) {
 			return $this->cache[$sessionId];
 		}
-
-		$filePath = $this->getFilePath($sessionId);
 
 		if(!file_exists($filePath)) {
 			return "";
@@ -58,10 +60,12 @@ class FileHandler extends Handler {
 
 	/** @link http://php.net/manual/en/sessionhandlerinterface.write.php */
 	public function write(string $sessionId, string $sessionData):bool {
+		$filePath = $this->getFilePath($sessionId);
+
 		if($sessionData === self::EMPTY_PHP_ARRAY) {
 			return true;
 		}
-		$filePath = $this->getFilePath($sessionId);
+
 		$bytesWritten = file_put_contents($filePath, $sessionData);
 		return $bytesWritten !== false;
 	}
@@ -69,12 +73,29 @@ class FileHandler extends Handler {
 	/** @link http://php.net/manual/en/sessionhandlerinterface.destroy.php */
 	public function destroy(string $id = ""):bool {
 		$filePath = $this->getFilePath($id);
+		unset($this->cache[$id]);
 
 		if(file_exists($filePath)) {
 			return unlink($filePath);
 		}
 
 		return true;
+	}
+
+	public function validateId(string $id):bool {
+		return $this->isValidId($id) && is_file($this->getFilePath($id));
+	}
+
+	/**
+	 * Refresh expiry without replacing the stored session with PHP's native payload.
+	 * @SuppressWarnings("PHPMD.UnusedFormalParameter")
+	 */
+	// phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundInExtendedClassAfterLastUsed
+	public function updateTimestamp(string $id, string $data):bool {
+		if(!$this->validateId($id)) {
+			return false;
+		}
+		return touch($this->getFilePath($id));
 	}
 
 	/** @link http://php.net/manual/en/sessionhandlerinterface.gc.php */
@@ -101,6 +122,11 @@ class FileHandler extends Handler {
 	}
 
 	protected function getFilePath(string $id):string {
+		// Match PHP's file session ID alphabet; never interpret an ID as a path.
+		if(!$this->isValidId($id)) {
+			throw new InvalidArgumentException("Invalid session ID.");
+		}
+
 		return implode(DIRECTORY_SEPARATOR, [
 			$this->path,
 			$id,

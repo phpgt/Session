@@ -42,6 +42,45 @@ else {
 }
 ```
 
+## Strict session IDs
+
+`FileHandler` and `RedisHandler` implement PHP's
+`SessionUpdateTimestampHandlerInterface`. With the default `use_strict_mode=true`,
+unknown or malformed client-supplied IDs are rejected and PHP issues a fresh ID.
+`Session` uses the accepted ID for every storage read and write. Existing sessions
+continue to restore normally; login regeneration still rotates their ID.
+
+PHP's lazy-write timestamp callback refreshes file modification times or Redis
+TTLs without replacing the stored PHP.GT session with PHP's native empty session.
+Missing sessions are not created by timestamp refreshes. Custom handlers extending
+`Handler` are unaffected; implement the optional PHP interface to support strict
+ID checks and lazy-write timestamp refreshes.
+
+## Session ID regeneration
+
+Call `$session->regenerate()` after authentication or a privilege change. You can
+also call `$session->getStore("auth")->regenerate()`; any store rotates the whole
+session. The old ID is invalidated and all data, including sibling and nested
+stores, is preserved. Subsequent writes use the new ID, including writes through
+stores restored from a previous request.
+
+Both `Session` and `SessionStore` implement `RegeneratableSessionContainer`, an
+optional capability interface extending `SessionContainer`. Libraries can detect
+this interface and regenerate automatically. The existing `SessionContainer` and
+`SessionStoreInterface` contracts are unchanged, so array-backed and third-party
+containers are not required to support regeneration.
+
+Regeneration requires an active PHP session before output and throws
+`SessionRegenerationException` on failure. Application code should stop the
+privilege change if rotation fails. Routine requests do not regenerate automatically.
+
+## File session storage
+
+`FileHandler` accepts non-empty session IDs containing only letters, digits,
+commas and hyphens, matching [PHP's file session ID character set](https://www.php.net/manual/en/function.session-id.php).
+Invalid IDs throw `InvalidArgumentException` before reading, writing or deleting
+session files. IDs are rejected rather than sanitised into another session's ID.
+
 ## Redis session storage
 
 This package now includes `GT\Session\RedisHandler` for shared session storage.
